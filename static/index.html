@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KneeSync | Activity Monitoring</title>
+  <style>
+    :root { color-scheme:light; --ink:#19283b;--muted:#68798a;--line:#dce6ee;--blue:#245ab9;--teal:#047d80;--bg:#f4f7fa;--white:#fff; }
+    *{box-sizing:border-box}body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,Arial,sans-serif;margin:0}
+    main{max-width:1140px;margin:auto;padding:28px 18px 70px}h1{font-size:31px;letter-spacing:-.04em;margin:0}h2{font-size:18px;margin:0 0 6px}h3{font-size:14px;margin:0 0 8px}
+    header{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+    .kicker{text-transform:uppercase;font-weight:800;letter-spacing:.13em;color:var(--teal);font-size:11px}.muted{color:var(--muted)}.tiny{font-size:12px;color:var(--muted)}
+    .pill{border:1px solid var(--line);background:#fff;padding:9px 13px;border-radius:30px;font-size:12px}
+    .tabs{display:flex;border-bottom:1px solid var(--line);gap:8px;margin:0 0 22px;flex-wrap:wrap}
+    .tab{padding:12px 16px;background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--muted);font-weight:700;cursor:pointer}
+    .tab[aria-selected="true"]{color:var(--blue);border-bottom-color:var(--blue)}
+    [hidden]{display:none!important}.card{background:var(--white);border:1px solid var(--line);border-radius:15px;padding:20px;margin-bottom:16px;box-shadow:0 2px 12px #253e5207}
+    .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.two{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
+    .metric{font-size:29px;font-weight:800;letter-spacing:-.035em}.metric-label{color:var(--muted);font-size:12px}.toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+    label{font-size:12px;color:var(--muted);font-weight:750;display:grid;gap:6px}input,select{border:1px solid #cbd7e1;background:white;color:var(--ink);font:inherit;font-size:14px;padding:10px 12px;border-radius:9px;min-width:118px}
+    button{background:#fff;color:var(--ink);border:1px solid #cbd7e1;border-radius:9px;padding:10px 14px;font-weight:700;font:inherit;cursor:pointer}
+    button.primary{background:var(--blue);color:white;border-color:var(--blue)}button:disabled{opacity:.45;cursor:not-allowed}button:hover:not(:disabled){filter:brightness(.96)}
+    .notice{background:#f0f6ff;border:1px solid #d6e5fb;padding:12px 14px;border-radius:10px;color:#2a517e;font-size:13px;margin-top:14px}
+    .statusline{font-size:13px;margin:12px 0 0;min-height:24px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;min-width:550px}
+    th{background:#f7f9fc;text-transform:uppercase;font-size:10px;letter-spacing:.08em;color:var(--muted);font-weight:800}
+    th,td{padding:12px 11px;border-bottom:1px solid #edf1f6;text-align:left;vertical-align:top}td{font-size:13px}
+    .tag{display:inline-flex;background:#eaf3ff;color:#174a8f;font-size:11px;font-weight:800;border-radius:6px;padding:3px 8px}
+    .chart-card{background:white;border:1px solid var(--line);border-radius:12px;padding:16px;margin:10px 0}
+    canvas{width:100%;height:240px;display:block}footer{font-size:12px;color:var(--muted);margin-top:20px}
+    .row-space{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+    .summary-bars{display:grid;gap:10px;margin-top:10px}.bar-row{display:grid;grid-template-columns:95px 1fr 65px;gap:9px;align-items:center;font-size:12px}
+    .bar-track{background:#e9f0f6;border-radius:15px;height:13px;overflow:hidden}.bar{height:100%;background:#3b8aa2;border-radius:15px}
+    @media(max-width:760px){.grid,.two{grid-template-columns:1fr}main{padding:18px 13px 40px}.card{padding:16px}canvas{height:205px}}
+      .timeline{display:flex;gap:2px;min-height:32px;flex-wrap:nowrap;margin:12px 0;overflow:auto}.segment{min-width:14px;flex:1;border-radius:3px;height:32px}.activity-standing{background:#64748b}.activity-walking{background:#047d80}.activity-stairs{background:#b76b17}.activity-unknown{background:#b9c4cf}.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px}.dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}.toolbar input[type=checkbox]{min-width:0}.checkline{display:flex;align-items:center;gap:7px;margin-top:10px}.recognition-metrics{margin:14px 0}.recognition-metrics .metric{font-size:22px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}details{margin-top:10px} .notice{line-height:1.55}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div><div class="kicker">BMEN 468 · KneeSync</div><h1>Activity Monitoring Dashboard</h1><div class="muted">Wearable activity recognition · live IMU signals and recording history</div></div>
+    <div id="service-status" class="pill">Connecting to FastAPI…</div>
+  </header>
+  <div class="tabs" role="tablist" aria-label="Dashboard tabs">
+    <button class="tab" id="tab-clinical" type="button" role="tab" aria-selected="false" aria-controls="panel-clinical">Physiotherapist summary</button>
+    <button class="tab" id="tab-calibration" type="button" role="tab" aria-selected="true" aria-controls="panel-calibration">IMU calibration lab</button>
+  </div>
+
+  <section id="panel-clinical" role="tabpanel" aria-labelledby="tab-clinical" hidden>
+    <div class="grid">
+      <div class="card"><div class="metric-label">Recent monitoring trials</div><div class="metric" id="summary-count">—</div></div>
+      <div class="card"><div class="metric-label">Total monitored duration</div><div class="metric" id="summary-duration">—</div></div>
+      <div class="card"><div class="metric-label">Latest recognized activity</div><div class="metric" style="font-size:20px" id="summary-last">—</div></div>
+    </div>
+    <div class="two">
+      <div class="card"><h2>Activity duration breakdown</h2><p class="tiny">Last 30 completed cloud-classified trials (all wearers unless filtered), not an entire day.</p><div class="summary-bars" id="summary-bars">No activity summaries received yet.</div></div>
+      <div class="card"><h2>About these results</h2><p class="muted">These are <strong>Cloud Run classifier predictions</strong> from completed unlabeled monitoring recordings. Calibration labels are not predictions. The first second and rejected windows count as unknown; cadence is not calculated.</p><label>Filter wearer profile (optional)<input id="summary-profile" placeholder="All profiles" maxlength="40"></label><label>Filter device (optional)<input id="summary-device" placeholder="All devices" maxlength="40"></label></div>
+    </div>
+    <div class="card"><div class="row-space"><h2>Completed recognition sessions</h2><button id="refresh-summary" type="button">Refresh</button></div><div class="scroll"><table><thead><tr><th>Device / wearer</th><th>Start</th><th>Standing (s)</th><th>Walking (s)</th><th>Stairs (s)</th><th>Unknown (s)</th><th>Latest activity</th><th>Review</th></tr></thead><tbody id="summary-rows"></tbody></table></div></div>
+    <div class="card"><details><summary>Legacy device-submitted summaries (separate, may be synthetic)</summary><p class="tiny">These entries were posted independently to /api/summaries and are not included in the cloud recognition totals.</p><button id="refresh-legacy" type="button">Load legacy summaries</button><div class="scroll"><table><thead><tr><th>Device</th><th>Activity</th><th>Duration</th><th>Cadence (steps/min)</th><th>Start</th></tr></thead><tbody id="legacy-rows"></tbody></table></div></details></div>
+  </section>
+
+  <section id="panel-calibration" role="tabpanel" aria-labelledby="tab-calibration">
+    <div class="card">
+      <h2>Calibration and activity recognition</h2>
+      <div class="toolbar">
+        <label>Device ID<input id="trial-device" value="ESP32-KNEE-01" maxlength="40" spellcheck="false"></label>
+        <label>Wearer profile<input id="trial-profile" value="wearer1" maxlength="40" spellcheck="false"></label>
+        <label>Observed activity<select id="trial-label"><option value="standing">Standing</option><option value="walking">Walking</option><option value="stairs_up">Stairs up</option><option value="stairs_down">Stairs down</option><option value="other">Other / transition</option></select></label>
+        <label>Duration (seconds)<input id="trial-duration" type="number" min="4" max="30" step="1" value="10"></label>
+        <button class="primary" id="start-trial" type="button">Record labeled trial</button>
+        <button id="train-profile" type="button">Train profile</button>
+        <button class="primary" id="start-monitor" type="button">Start unlabeled monitoring</button>
+        <button id="load-model" type="button">Check saved model</button>
+        <button id="cancel-trial" type="button" hidden>Cancel trial</button>
+      </div>
+      <div class="notice">Collect at least three usable trials each of standing, walking, stairs up and stairs down (10 s recommended), then train the profile. Keep sleeve placement consistent. Monitoring uses the trained model and updates as chunks arrive. ESP32 samples at 50 Hz; network delay can affect display timing.</div>
+      <p class="tiny" id="timeout-note">If no recording progress is received for 3 seconds, the trial expires and the server returns to idle. Partial data remain available for review.</p>
+      <label class="checkline"><input type="checkbox" id="include-legacy"> Include older unprofiled calibration recordings in training only if they are from this same wearer and sleeve placement.</label>
+      <div class="statusline" id="model-status" aria-live="polite">Check or train a profile before monitoring.</div>
+      <details id="model-details" hidden><summary>Learned model parameters (centroids, scales and acceptance radii)</summary><pre id="model-values"></pre></details>
+      <div class="statusline" id="trial-status" aria-live="polite">No recording selected.</div>
+    </div>
+    <div class="grid">
+      <div class="card"><div class="metric-label">Samples received</div><div class="metric" id="sample-count">0</div></div>
+      <div class="card"><div class="metric-label">Acceleration magnitude SD</div><div class="metric" id="accel-sd">—</div><div class="tiny">m/s², relative variability</div></div>
+      <div class="card"><div class="metric-label">Gyro magnitude RMS</div><div class="metric" id="gyro-rms">—</div><div class="tiny">degrees/second</div></div>
+    </div>
+    <div class="card" id="recognition-card">
+      <h2>Activity recognition results</h2><p class="tiny" id="recognition-status">Select an unlabeled monitoring trial to see model predictions.</p>
+      <div class="grid recognition-metrics">
+        <div><div class="metric-label">Latest prediction</div><div class="metric" id="prediction">—</div></div>
+        <div><div class="metric-label">Nearest class / distance</div><div class="metric" id="prediction-distance">—</div></div>
+        <div><div class="metric-label">Acceptance radius</div><div class="metric" id="prediction-radius">—</div></div>
+      </div>
+      <div id="prediction-reason" class="tiny"></div>
+      <h3 style="margin-top:16px">Activity timeline (nominal seconds)</h3><div class="timeline" id="prediction-timeline" role="list" aria-label="Predicted activity per second"></div>
+      <div class="legend"><span><i class="dot activity-standing"></i>Standing</span><span><i class="dot activity-walking"></i>Walking</span><span><i class="dot activity-stairs"></i>Stairs</span><span><i class="dot activity-unknown"></i>Unknown</span></div>
+      <div class="summary-bars" id="prediction-bars"></div>
+      <details><summary>Latest 2-second window: extracted classifier features</summary><pre id="prediction-features">—</pre></details>
+      <p class="tiny">Distance and radius are normalized feature-space values, not probabilities or clinical confidence. A 2-second trailing window assigns one new second; the first second is unknown (warm-up). Rejected/invalid windows are unknown. Durations are sample-grid estimates.</p>
+    </div>
+    <div class="card">
+      <div class="row-space"><div><h2>Recorded IMU signals</h2><p class="tiny">Accelerometer axes in m/s² and gyroscope axes in degrees/s · time since sensor capture started</p></div><button id="download-csv" type="button" disabled>Download CSV</button></div>
+      <div class="chart-card"><h3>Accelerometer: X / Y / Z</h3><canvas id="acc-chart" role="img" aria-label="Recorded accelerometer X Y Z versus time"></canvas></div>
+      <div class="chart-card"><h3>Gyroscope: X / Y / Z</h3><canvas id="gyro-chart" role="img" aria-label="Recorded gyroscope X Y Z versus time"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>Try candidate movement-detection thresholds</h2>
+      <p class="tiny">Exploratory preview only. These default values are examples, <strong>not clinically validated thresholds</strong>. Separating stairs from walking needs more than this simple preview.</p>
+      <div class="toolbar">
+        <label>Acceleration SD threshold (m/s²)<input id="accel-threshold" type="number" min="0" step="0.05" value="0.35"></label>
+        <label>Gyro RMS threshold (deg/s)<input id="gyro-threshold" type="number" min="0" step="0.5" value="8"></label>
+        <div><div class="tiny">Exploratory result</div><strong id="threshold-result">Load a trial to preview</strong></div>
+      </div>
+    </div>
+    <div class="card"><div class="row-space"><h2>Recent recordings</h2><button id="refresh-trials" type="button">Refresh</button></div><div class="scroll"><table><thead><tr><th>Activity / mode</th><th>Device / profile</th><th>Duration</th><th>Status</th><th>Started</th><th>Review</th></tr></thead><tbody id="trial-rows"></tbody></table></div></div>
+  </section>
+  <footer>Public classroom demo: no login is required. Do not upload identifiable patient data. Research prototype only; no medical diagnosis or approved rehabilitation progression decisions.</footer>
+</main>
+<script>
+(() => {
+  'use strict';
+  const el = id => document.getElementById(id);
+  const date = value => value ? new Date(value).toLocaleString() : '—';
+  let activeTrialId = null;
+  let trialStatus = null;
+  let samples = [];
+  let busy = false;
+  let summaryCache = [];
+  let actionBusy = false;
+  let listBusy = false;
+  let summaryBusy = false;
+  const runningStates = ['queued','recording','uploading'];
+  const names = {standing:'Standing',walking:'Walking',stairs:'Stairs',stairs_up:'Stairs up',stairs_down:'Stairs down',unknown:'Unknown'};
+
+  async function api(path, options = {}) {
+    const response = await fetch(path, {credentials:'same-origin', cache:'no-store', ...options});
+    if (!response.ok) {
+      let reason = `HTTP ${response.status}`;
+      try { const body = await response.json(); reason = typeof body.detail === 'string' ? body.detail : reason; } catch (_) {}
+      throw Error(reason);
+    }
+    return response.json();
+  }
+  const send = (path, object) => api(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(object)});
+  const row = (fields, target) => {
+    const tr = document.createElement('tr');
+    fields.forEach(value => {const td=document.createElement('td');td.textContent=value == null ? '—' : String(value);tr.append(td);});
+    target.append(tr);
+    return tr;
+  };
+  function tabs(show) {
+    ['clinical','calibration'].forEach(name => {
+      el(`panel-${name}`).hidden = show !== name;
+      el(`tab-${name}`).setAttribute('aria-selected', String(show === name));
+    });
+    if (show === 'calibration') { refreshTrials(); refreshSelected(); }
+    else refreshClinical();
+  }
+  el('tab-clinical').onclick = () => tabs('clinical');
+  el('tab-calibration').onclick = () => tabs('calibration');
+
+  function renderBars(target, totals) {
+    const bars=el(target);bars.replaceChildren();
+    const total=Object.values(totals).reduce((a,b)=>a+b,0);
+    for(const key of ['standing','walking','stairs','unknown']) {
+      const seconds=totals[key]||0;
+      const wrap=document.createElement('div');wrap.className='bar-row';
+      const label=document.createElement('span');label.textContent=names[key];
+      const track=document.createElement('div');track.className='bar-track';
+      const inner=document.createElement('div');inner.className='bar activity-'+key;inner.style.width=`${total?100*seconds/total:0}%`;
+      track.append(inner);const val=document.createElement('span');val.textContent=`${seconds.toFixed(0)} s`;
+      wrap.append(label,track,val);bars.append(wrap);
+    }
+  }
+  function renderClinical() {
+    const profile=el('summary-profile').value.trim(), device=el('summary-device').value.trim();
+    const entries=summaryCache.filter(x=>(!profile||x.profile===profile)&&(!device||x.device===device));
+    el('summary-count').textContent=String(entries.length);
+    el('summary-duration').textContent=`${entries.reduce((a,b)=>a+b.duration_s,0)} s`;
+    el('summary-last').textContent=entries.length?(names[entries[0].last_activity]||'Unknown'):'No data';
+    const totals={standing:0,walking:0,stairs:0,unknown:0};
+    entries.forEach(x=>Object.keys(totals).forEach(k=>totals[k]+=x.durations[k]||0));
+    renderBars('summary-bars',totals);
+    const table=el('summary-rows');table.replaceChildren();
+    entries.forEach(x=>{
+      const tr=row([`${x.device} / ${x.profile}`,date(x.started_at),x.durations.standing,x.durations.walking,x.durations.stairs,x.durations.unknown,names[x.last_activity]||'Unknown',''],table);
+      const button=document.createElement('button');button.type='button';button.textContent='View';button.onclick=()=>selectTrial(x.id,true);tr.lastChild.append(button);
+    });
+    if(!entries.length) row(['No completed monitoring trials yet.','','','','','','',''],table);
+  }
+  async function refreshClinical() {
+    if(summaryBusy)return;summaryBusy=true;
+    try {summaryCache=(await api('/api/activity/summaries?limit=30')).summaries;renderClinical();el('service-status').textContent='API connected';}
+    catch(err){el('service-status').textContent='API error: '+err.message;}finally{summaryBusy=false;}
+  }
+  el('summary-profile').oninput=renderClinical;el('summary-device').oninput=renderClinical;
+  el('refresh-legacy').onclick=async()=>{
+    const table=el('legacy-rows');table.replaceChildren();
+    try {const d=await api('/api/summaries?limit=30');d.summaries.forEach(x=>row([x.device,x.activity,`${x.duration_s} s`,x.cadence_spm,date(x.started_at)],table));if(!d.summaries.length)row(['No legacy summaries','','','',''],table);}
+    catch(e){row([e.message,'','','',''],table);}
+  };
+
+  async function refreshTrials() {
+    if(listBusy)return;listBusy=true;
+    try {
+      const results = await api('/api/trials?limit=30');
+      const table=el('trial-rows');table.replaceChildren();
+      results.trials.forEach(trial => {
+        const tr=row([trial.mode==='monitor'?'Unlabeled monitoring':trial.label,`${trial.device} / ${trial.profile||'legacy'}`,`${trial.duration_s} s`,trial.status,date(trial.started_at),''],table);
+        const button=document.createElement('button');button.type='button';button.textContent='View';
+        button.onclick=()=>selectTrial(trial.id,false);
+        tr.lastChild.append(button);
+      });
+      if (!results.trials.length) row(['No recordings yet','','','','',''],table);
+    } catch(err) {el('trial-status').textContent='Unable to list trials: '+err.message;}finally{listBusy=false;}
+  }
+
+  function metrics(samples) {
+    if (!samples.length) return null;
+    const acc=samples.map(x=>Math.hypot(x.ax,x.ay,x.az));
+    const gyro=samples.map(x=>Math.hypot(x.gx,x.gy,x.gz));
+    const mean=acc.reduce((a,b)=>a+b,0)/acc.length;
+    const sd=Math.sqrt(acc.reduce((a,b)=>a+(b-mean)**2,0)/acc.length);
+    const rms=Math.sqrt(gyro.reduce((a,b)=>a+b*b,0)/gyro.length);
+    return {sd,rms};
+  }
+  function previewThreshold() {
+    const data=metrics(samples);if (!data) {el('threshold-result').textContent='Load a trial to preview';return;}
+    const at=Number(el('accel-threshold').value),gt=Number(el('gyro-threshold').value);
+    el('threshold-result').textContent=(data.sd<at && data.rms<gt)?'Likely low motion (standing candidate)':'Movement detected (walking / stairs / other)';
+  }
+  el('accel-threshold').oninput=previewThreshold;el('gyro-threshold').oninput=previewThreshold;
+
+  function draw(canvas, samples, keys, unit) {
+    const rect=canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const scale=window.devicePixelRatio||1;
+    canvas.width=Math.max(1,Math.round(rect.width*scale));canvas.height=Math.round(rect.height*scale);
+    const ctx=canvas.getContext('2d');ctx.scale(scale,scale);
+    const w=rect.width,h=rect.height,p={l:46,r:12,t:21,b:34};
+    ctx.clearRect(0,0,w,h);ctx.font='11px system-ui';ctx.strokeStyle='#dae5ee';ctx.fillStyle='#64748b';
+    if (!samples.length) {ctx.fillText('No samples yet — record or select a trial',p.l+4,h/2);return;}
+    const maxT=Math.max(1,samples[samples.length-1].t_ms/1000);
+    const points=samples.flatMap(x=>keys.map(k=>x[k]));
+    let lo=Math.min(...points),hi=Math.max(...points);
+    if (lo===hi){lo-=1;hi+=1;}const margin=(hi-lo)*.10;lo-=margin;hi+=margin;
+    const x=v=>p.l+(v/maxT)*(w-p.l-p.r),y=v=>p.t+((hi-v)/(hi-lo))*(h-p.t-p.b);
+    for(let i=0;i<=4;i++){
+      const value=lo+(hi-lo)*(4-i)/4,py=y(value);
+      ctx.beginPath();ctx.moveTo(p.l,py);ctx.lineTo(w-p.r,py);ctx.stroke();
+      ctx.fillText(value.toFixed(1),4,py+3);
+    }
+    ctx.fillText(unit,p.l,p.t-8);ctx.fillText('time (s)',w-62,h-9);
+    for(let i=0;i<=4;i++)ctx.fillText((maxT*i/4).toFixed(1),x(maxT*i/4)-8,h-18);
+    const colors=['#2563eb','#00a0a0','#dd8052'];
+    keys.forEach((key,ki)=>{
+      ctx.strokeStyle=colors[ki];ctx.lineWidth=1.7;ctx.beginPath();
+      samples.forEach((point,i)=>{const px=x(point.t_ms/1000),py=y(point[key]);i===0?ctx.moveTo(px,py):ctx.lineTo(px,py);});ctx.stroke();
+      ctx.fillStyle=colors[ki];ctx.fillText(key.toUpperCase(),p.l+16+ki*48,14);
+    });
+  }
+  function renderSignals() {
+    el('sample-count').textContent=String(samples.length);
+    const stats=metrics(samples);
+    el('accel-sd').textContent=stats?stats.sd.toFixed(3):'—';
+    el('gyro-rms').textContent=stats?stats.rms.toFixed(2):'—';
+    previewThreshold();
+    draw(el('acc-chart'),samples,['ax','ay','az'],'m/s²');
+    draw(el('gyro-chart'),samples,['gx','gy','gz'],'deg/s');
+    el('download-csv').disabled=!activeTrialId || !samples.length;
+  }
+  window.addEventListener('resize',()=>{if(!el('panel-calibration').hidden)renderSignals();});
+
+  function renderRecognition(r,t) {
+    el('prediction').textContent=r?.activity?names[r.activity]:'—';
+    const latest=r?.latest;
+    el('prediction-distance').textContent=latest?.distance!=null?`${names[latest.nearest_class]} / ${latest.distance.toFixed(3)}`:'—';
+    el('prediction-radius').textContent=latest?.radius!=null?latest.radius.toFixed(3):'—';
+    el('prediction-reason').textContent=latest?`${latest.reason.replaceAll('_',' ')} · ${latest.start_s}–${latest.end_s} s${latest.rival_distance!=null?' · rival distance '+latest.rival_distance.toFixed(3):''}`:'';
+    el('prediction-features').textContent=latest?.features?Object.entries(latest.features).map(([k,v])=>`${k}: ${v.toFixed(4)}`).join('\n'):'—';
+    el('recognition-status').textContent=!r?(t?.mode==='monitor'?'Waiting for sensor data.':'Calibration / legacy trial: labels are not predictions.'): `${r.covered_s} / ${t.duration_s} seconds received · ${t.status==='completed'?'Saved result':runningStates.includes(t.status)?'Provisional result':'Incomplete — excluded from summary'}`;
+    const timeline=el('prediction-timeline');timeline.replaceChildren();
+    for(const x of r?.timeline||[]){const seg=document.createElement('div');seg.className='segment activity-'+x.activity;seg.setAttribute('role','listitem');seg.title=`${x.start_s}–${x.end_s} s: ${names[x.activity]} (${x.reason})`;seg.setAttribute('aria-label',seg.title);timeline.append(seg);}
+    renderBars('prediction-bars',r?.durations||{});
+  }
+  function syncControls(){const running=runningStates.includes(trialStatus);for(const id of ['start-trial','start-monitor','train-profile','load-model'])el(id).disabled=running||actionBusy;el('cancel-trial').hidden=!running;el('cancel-trial').disabled=actionBusy;}
+  function selectTrial(id,switchTab){
+    if(actionBusy||busy||runningStates.includes(trialStatus)){el('trial-status').textContent='Wait for the active recording or request to finish before selecting another trial.';return;}
+    activeTrialId=id;trialStatus=null;samples=[];renderSignals();renderRecognition(null,null);if(switchTab)tabs('calibration');else refreshSelected();
+  }
+  async function refreshSelected() {
+    if (!activeTrialId || busy || actionBusy) return;
+    const id=activeTrialId;busy=true;
+    try {
+      const data=await api(`/api/trials/${id}/samples`);
+      if(id!==activeTrialId)return;
+      const previous=trialStatus; samples=data.samples;trialStatus=data.trial.status;const t=data.trial;
+      const reason=t.failure_reason?` · ${t.failure_reason.replaceAll('_',' ')} — API idle; retry when ESP32 is ready`:'';
+      el('trial-status').textContent=`${t.mode==='monitor'?'Monitoring':t.label} · ${t.device} / ${t.profile||'legacy'} · ${t.status.toUpperCase()}${reason} · ${samples.length}/${t.duration_s*50} expected samples · trial ID ${t.id.slice(0,12)}`;
+      renderSignals();renderRecognition(data.recognition,t);syncControls();
+      if(previous!==trialStatus && !runningStates.includes(trialStatus)) {refreshTrials();if(!el('panel-clinical').hidden)refreshClinical();}
+    } catch(err) {el('trial-status').textContent='Trial error: '+err.message;}
+    finally{busy=false;}
+  }
+  function profileInput(){const device=el('trial-device').value.trim(),profile=el('trial-profile').value.trim();if(![device,profile].every(x=>/^[A-Za-z0-9_-]{1,40}$/.test(x)))throw Error('Device and profile must use 1–40 letters, numbers, underscores or hyphens.');return {device,profile};}
+  async function startTrial(monitor){
+    if(actionBusy||busy||runningStates.includes(trialStatus))return;actionBusy=true;syncControls();
+    try {
+      const duration_s=Number(el('trial-duration').value);if(!Number.isInteger(duration_s)||duration_s<4||duration_s>30)throw Error('Choose 4–30 whole seconds.');
+      const payload={...profileInput(),label:monitor?'other':el('trial-label').value,duration_s,mode:monitor?'monitor':'calibration'};
+      const trial=await send('/api/trials',payload);activeTrialId=trial.id;trialStatus='queued';samples=[];renderSignals();renderRecognition(null,trial);
+      el('trial-status').textContent='Queued — waiting for ESP32 acknowledgement.';refreshTrials();
+    }catch(err){el('trial-status').textContent='Could not start: '+err.message;}
+    finally{actionBusy=false;syncControls();refreshSelected();}
+  }
+  el('start-trial').onclick=()=>startTrial(false);el('start-monitor').onclick=()=>startTrial(true);
+  function showModel(m){el('model-details').hidden=!m;el('model-values').textContent=m?JSON.stringify(m,null,2):'';el('model-status').textContent=m?'Trained profile: '+Object.entries(m.counts).map(([k,v])=>`${names[k]} ${v} trials`).join(' · '):'No saved model for this profile.';}
+  async function modelAction(train){
+    if(actionBusy||runningStates.includes(trialStatus))return;actionBusy=true;syncControls();
+    try{const {device,profile}=profileInput();const path=`/api/activity/${device}/${profile}`;el('model-status').textContent=train?'Training…':'Checking…';
+      const m=train?await send(path+'/train?include_legacy='+el('include-legacy').checked,{}):(await api(path+'/model')).model;showModel(m);
+    }catch(e){el('model-status').textContent=e.message;el('model-details').hidden=true;}finally{actionBusy=false;syncControls();}
+  }
+  el('train-profile').onclick=()=>modelAction(true);el('load-model').onclick=()=>modelAction(false);
+  for(const id of ['trial-profile','trial-device'])el(id).oninput=()=>{el('model-details').hidden=true;el('model-status').textContent='Profile changed — check or train the model.';};
+  el('cancel-trial').onclick=async()=>{
+    if(!activeTrialId||!runningStates.includes(trialStatus)||actionBusy)return;actionBusy=true;syncControls();
+    try{await send(`/api/trials/${activeTrialId}/cancel`,{});}catch(err){el('trial-status').textContent=err.message;}finally{actionBusy=false;syncControls();refreshSelected();}
+  };
+  el('download-csv').onclick=()=>{if(activeTrialId)location.href=`/api/trials/${activeTrialId}/csv`;};
+  el('refresh-trials').onclick=refreshTrials;el('refresh-summary').onclick=refreshClinical;
+  tabs('calibration');
+  renderSignals();renderRecognition(null,null);modelAction(false);
+  api('/').then(h=>{el('service-status').textContent='API connected';el('timeout-note').textContent=`If no recording progress is received for ${h.trial_timeout_s} seconds, the trial expires and the server returns to idle. Partial data remain available for review.`;}).catch(e=>el('service-status').textContent=e.message);
+  setInterval(()=>{if(!document.hidden && !el('panel-clinical').hidden)refreshClinical();},15000);
+  setInterval(()=>{
+    if(!document.hidden && runningStates.includes(trialStatus))refreshSelected();
+  },1000);
+})();
+</script>
+</body>
+</html>
