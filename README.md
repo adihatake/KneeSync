@@ -1,8 +1,62 @@
-# KneeSync — v0.3
+# KneeSync
+
+KneeSync is a wearable knee-activity monitoring system built for physiotherapy and rehabilitation research. It pairs an ESP32 microcontroller (with an MPU-6050 IMU) worn on the knee with a FastAPI backend that classifies movement in real time. The system identifies four activity types — standing, walking, stairs up, and stairs down — using a lightweight centroid/radius model trained per wearer profile, then surfaces the results on a live web dashboard.
+
+Data flows from the sensor at 50 Hz, is chunked and uploaded over Wi-Fi, and is stored either in memory (local testing) or Firestore (Cloud Run deployment). A physiotherapist summary view aggregates completed monitoring sessions by activity category for review.
 
 **Classroom proof of concept only.** No patient identifiers or clinical decisions. This public demo has no API authentication; anyone with the URL can access or modify data and incur costs. Restrict access after the demo. Never commit hotspot credentials or service-account keys.
 
-KneeSync is a FastAPI backend + ESP32 firmware for real-time knee-activity classification. An MPU-6050 IMU streams 50 Hz accelerometer/gyroscope chunks to the server, which fits a centroid/radius model per wearer profile and classifies standing, walking, stairs up, and stairs down. Results are displayed on a live dashboard and optionally persisted to Firestore on Cloud Run.
+---
+
+## Repository overview
+
+### Structure
+
+| Path | Purpose |
+|------|---------|
+| `main.py` | FastAPI application — all API routes, classifier, storage abstraction, timeout watchdog |
+| `static/index.html` | Single-page dashboard (IMU lab, training, monitoring, physiotherapist summary) |
+| `ESP32/KneeSyncESP32.ino` | Arduino firmware — polls for commands, captures IMU at 50 Hz, uploads chunks, persists backup to LittleFS |
+| `tests/test_api.py` | End-to-end pipeline test using synthetic IMU signals and the in-memory backend |
+| `requirements.txt` | Python dependencies: FastAPI, Uvicorn, Pydantic, google-cloud-firestore |
+| `Dockerfile` | Cloud Run container — copies `main.py` and `static/` only; excludes firmware and tests |
+
+### Storage abstraction
+
+`STORAGE_MODE=memory` keeps all state in process-local dicts (`trials_mem`, `chunks_mem`, `controls_mem`, etc.) guarded by a single `RLock`. `STORAGE_MODE=firestore` swaps each read/write to a named Firestore database. The same code paths serve both modes; the `controls_cache` dict avoids a Firestore read on every ESP32 command poll (250 ms). One Cloud Run instance and one Uvicorn worker are required — the prototype does not use distributed locks.
+
+### API endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/` | Health check |
+| `GET` | `/dashboard` or `/activity` | Serves the HTML dashboard |
+| `POST` | `/api/trials` | Queue a calibration or monitor trial for a device |
+| `GET` | `/api/device/command` | ESP32 polls this; returns `record` or `idle` |
+| `GET` | `/api/device/command.txt` | Plain-text variant (`RECORD <id> <s>` / `IDLE`) for sketches without ArduinoJson |
+| `POST` | `/api/trials/{id}/begin` | Firmware confirms it has started recording |
+| `POST` | `/api/trials/{id}/chunks` | Upload a 50-sample IMU chunk (idempotent — safe to retry after Wi-Fi drop) |
+| `POST` | `/api/trials/{id}/complete` | Finalize trial; validates sample count, runs classifier on monitor trials |
+| `POST` | `/api/trials/{id}/fail` | Firmware reports an I2C or capture error |
+| `POST` | `/api/trials/{id}/cancel` | Dashboard cancels an active trial |
+| `GET` | `/api/trials/{id}/samples` | Returns all samples and live recognition result |
+| `GET` | `/api/trials/{id}/csv` | Download raw IMU data as CSV |
+| `POST` | `/api/activity/{device}/{profile}/train` | Fit a centroid/radius model from completed calibration trials |
+| `GET` | `/api/activity/summaries` | Last N cloud-classified monitoring sessions |
+
+### Key functions (`main.py`)
+
+**`windows(rows)`** — slides a 100-sample (2 s) window over raw IMU rows with 50-sample (1 s) stride; rejects blocks with timing gaps or bad durations; yields `(t_ms, [accel_magnitude_sd, gyro_magnitude_mean, gyro_magnitude_sd, accel_vector_sd])`.
+
+**`fit(groups)`** — takes per-label feature vectors, computes per-label medoid centroids and a shared scale vector, then sets each label's radius at 1.25× the 95th-percentile distance across its training windows.
+
+**`prediction_details(model, vector)`** — ranks all label centroids by scaled Euclidean distance; returns `accepted` if the nearest is within its radius and not ambiguous with the rival class, otherwise `unknown`.
+
+**`recognition(trial, rows)`** — applies `prediction_details` to each 1 s stride of a monitor trial; builds a per-second timeline and total duration counts; `stairs_up` and `stairs_down` are trained separately but reported as `stairs`.
+
+**`check_timeout(record)`** — called on every trial read and by the 250 ms async watchdog; transitions overdue active trials to `failed` with `command_timeout`, `first_chunk_timeout`, or `upload_timeout` depending on the trial's current state.
+
+**`serialized` decorator** — wraps state-mutating route handlers in the process-wide `RLock` to serialize transitions in the single-worker deployment.
 
 ---
 
